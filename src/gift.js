@@ -4,6 +4,7 @@
   const card=el('card'), music=el('music'), start=el('start'), sound=el('sound');
   const controls=el('playback'), greeting=el('greeting'), photo=el('keepsake');
   const album=el('album'), again=el('again'), replay=el('replay');
+  const buffering=el('buffering') || document.createElement('p');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const duration=18.11, endFrame=20.08;
   let mode='cover', muted=false, audioFailed=false, autoResume=false;
@@ -28,6 +29,7 @@
   function sync() {
     const paused=mode==='paused', ended=mode==='ended';
     card.dataset.mode=mode;
+    if (mode!=='playing' || audioFailed) buffering.hidden=true;
     start.hidden=mode!=='cover';
     controls.hidden=mode==='cover'||ended;
     sound.hidden=ended;
@@ -60,11 +62,25 @@
   }
 
   // P-01 R-003 R-003.A01
+  // Reserve the first part of a slow connection for the music. Some browsers
+  // signal canplaythrough with only a second or two actually buffered.
+  function preparePhoto() {
+    photo.querySelector('img').loading='eager';
+    music.removeEventListener('progress',checkBuffer);
+    music.removeEventListener('timeupdate',checkBuffer);
+  }
+  function checkBuffer() {
+    const ready=music.buffered;
+    if (music.currentTime>=6 || (ready.length && ready.end(0)>=duration-.1)) preparePhoto();
+  }
+  music.addEventListener('progress',checkBuffer);
+  music.addEventListener('timeupdate',checkBuffer);
   function withoutAudio() {
     if (mode!=='playing'||audioFailed) return;
     session++;
     audioFailed=true;
     music.pause();
+    preparePhoto();
     announce('音乐暂时无法播放，轻触声音图标重试');
     sync();
   }
@@ -222,8 +238,16 @@
         if (music.currentTime>elapsed) {
           elapsed=music.currentTime;
           quietSince=now;
-        } else if (now-quietSince>2200 && !music.ended) {
-          withoutAudio();
+          if (!buffering.hidden) buffering.hidden=true;
+        } else if (!music.ended) {
+          const wait=now-quietSince;
+          if (wait>750 && buffering.hidden) {
+            buffering.classList.toggle('opening',elapsed===0);
+            buffering.hidden=false;
+          }
+          // Receiving metadata is progress. Keep the first beat at t=0 while buffering.
+          if (wait>(music.readyState>=1 ? 9000 : 4800)) withoutAudio();
+          if (!elapsed && !reduced.matches) openingPhase+=dt;
         }
       } else elapsed+=ms/1000;
       if (elapsed>=duration && (audioFailed||music.ended)) end();
@@ -244,5 +268,8 @@
     if (v) captions(v);
     if (running || sparks.length || (!reduced.matches && mode!=='paused')) schedule();
   }
+  const label=start.querySelector('span');
+  if (label) label.textContent='开启贺卡';
+  start.disabled=false;
   sync();
 })();

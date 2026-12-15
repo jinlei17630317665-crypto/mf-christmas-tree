@@ -7,7 +7,7 @@
   <meta name="description" content="给 MF 的圣诞贺卡。轻触星空，让星光在指尖开花。">
   <title>MF · 圣诞快乐</title>
   <link rel="icon" type="image/svg+xml" href="assets/star.svg">
-  <link rel="stylesheet" href="styles/card.css">
+  <link rel="stylesheet" href="styles/card.css?v=2">
   <script defer src="src/forest.js"></script>
   <script defer src="src/light.js"></script>
   <script defer src="src/brush.js"></script>
@@ -16,7 +16,7 @@
   <script defer src="src/wish.js"></script>
   <script defer src="src/stars.js"></script>
   <script defer src="src/renderer.js"></script>
-  <script defer src="src/gift.js"></script>
+  <script defer src="src/gift.js?v=2"></script>
 </head>
 <body>
   <main id="card" aria-label="给 MF 的圣诞贺卡" data-mode="cover">
@@ -30,14 +30,14 @@
     <section id="greeting">
       <h1 lang="en">Merry Christmas</h1>
       <p id="wish">MF，圣诞快乐</p>
-      <button id="start" class="primary" type="button" aria-label="开启贺卡">
+      <button id="start" class="primary" type="button" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8q0-1.9 1.7-.9l12 7.1q1.6 1 0 2L8.7 20.1Q7 21 7 19.2Z" fill="currentColor" stroke="none"/></svg>
-        开启贺卡
+        <span>正在点亮星空…</span>
       </button>
     </section>
     <section id="keepsake" hidden aria-label="圣诞留影">
       <div class="photo">
-        <img width="749" height="604" src="assets/memory.jpg" alt="MF 和小狗的合照" draggable="false">
+        <img width="749" height="604" src="assets/memory.jpg" loading="lazy" fetchpriority="low" alt="MF 和小狗的合照" draggable="false">
         <svg viewBox="0 0 86 52" class="bow" aria-hidden="true">
           <path d="M43 25C31 4 7 1 7 12S27 31 43 25C57 0 79 3 79 12S58 30 43 25M43 25C27 26 38 44 17 46M43 25C61 31 51 41 68 48"/>
           <path d="M7 12C18 12 24 21 43 25C57 21 68 13 79 12"/>
@@ -71,6 +71,7 @@
         </svg>
       </button>
     </div>
+    <p id="buffering" role="status" hidden>正在加载音乐…</p>
     <p id="notice" role="status"></p>
     <noscript>MF，愿你圣诞快乐，星河长明。请开启 JavaScript 欣赏这棵树。</noscript>
   </main>
