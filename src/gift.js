@@ -151,7 +151,7 @@
     last=0;
     sparks=[];
     mode='playing';
-    el('scene').setAttribute('aria-label','蓝、粉、金三颗流星点亮粉红色的圣诞树，树尖的星光组成 MF。轻触星空，爱心里会浮现小狗的爪印。');
+    el('scene').setAttribute('aria-label','蓝、粉、金三颗流星点亮粉红色的圣诞树，树尖的星光组成 MF。轻触星空，指尖会亮起一颗金色五角星。');
     music.currentTime=0;
     playTrack();
     sync();
@@ -203,11 +203,51 @@
   });
 
   // P-01 R-002 R-002.A01
+  // Measure only on a tap. Keep the star clear of foreground text, photos and controls.
+  function tapPosition(event,box) {
+    const safe=getComputedStyle(el('scene'));
+    const radius=Winter.tapRadius(box.width,box.height)*1.28;
+    const left=box.left+radius, right=box.right-radius;
+    const top=box.top+radius+parseFloat(safe.paddingTop);
+    const bottom=box.bottom-radius-parseFloat(safe.paddingBottom);
+    const x=Math.max(left,Math.min(right,event.clientX));
+    const y=Math.max(top,Math.min(bottom,event.clientY));
+    const regions=[];
+    for (const node of card.querySelectorAll('button, h1, h2, p, .photo, .bow')) {
+      for (const rect of node.getClientRects()) {
+        if (rect.width && rect.height) regions.push({
+          left:rect.left-radius,right:rect.right+radius,
+          top:rect.top-radius,bottom:rect.bottom+radius
+        });
+      }
+    }
+    const free=(a,b)=>!regions.some(r=>a>r.left&&a<r.right&&b>r.top&&b<r.bottom);
+    let px=x, py=y;
+    if (!free(x,y)) {
+      // The closest clear spot lies on a padded edge or at their intersection.
+      const xs=[x], ys=[y];
+      for (const r of regions) {
+        xs.push(r.left,r.right);
+        ys.push(r.top,r.bottom);
+      }
+      let nearest=Infinity;
+      for (const a of xs) for (const b of ys) {
+        if (a<left || a>right || b<top || b>bottom) continue;
+        const distance=(x-a)**2+(y-b)**2;
+        if (distance<nearest && free(a,b)) {
+          px=a; py=b; nearest=distance;
+        }
+      }
+    }
+    return {x:(px-box.left)/box.width,y:(py-box.top)/box.height};
+  }
   card.addEventListener('pointerdown',event=>{
     if (event.target.closest('button')||event.button!==0||mode==='cover'||mode==='paused') return;
     const box=card.getBoundingClientRect();
-    sparks.push({x:(event.clientX-box.left)/box.width,y:(event.clientY-box.top)/box.height,
-      born:performance.now(), age:0});
+    const {x,y}=tapPosition(event,box);
+    // Re-light a single star when the same spot is tapped repeatedly.
+    sparks=sparks.filter(s=>Math.hypot((s.x-x)*box.width,(s.y-y)*box.height)>18);
+    sparks.push({x,y,born:performance.now(),age:0});
     if (sparks.length>5) sparks.shift();
     schedule();
   });
@@ -284,7 +324,7 @@
     }
     sparks=sparks.filter(s=>{
       s.age=Math.max(0,(now-s.born)*.001);
-      return s.age<1.86;
+      return s.age<Winter.tapDuration;
     });
     const v=renderer.paint(elapsed,motion,mode,still(),sparks);
     if (v) captions(v);
