@@ -7,20 +7,20 @@
   <meta name="description" content="给 MF 的圣诞贺卡。轻触星空，让星光在指尖开花。">
   <title>MF · 圣诞快乐</title>
   <link rel="icon" type="image/svg+xml" href="assets/star.svg">
-  <link rel="stylesheet" href="styles/card.css?v=3">
-  <script defer src="src/forest.js?v=3"></script>
-  <script defer src="src/light.js?v=3"></script>
-  <script defer src="src/brush.js?v=3"></script>
-  <script defer src="src/trails.js?v=3"></script>
-  <script defer src="src/crown.js?v=3"></script>
-  <script defer src="src/wish.js?v=3"></script>
-  <script defer src="src/stars.js?v=3"></script>
-  <script defer src="src/renderer.js?v=3"></script>
-  <script defer src="src/gift.js?v=3"></script>
+  <link rel="stylesheet" href="styles/card.css?v=4">
+  <script defer src="src/forest.js?v=4"></script>
+  <script defer src="src/light.js?v=4"></script>
+  <script defer src="src/brush.js?v=4"></script>
+  <script defer src="src/trails.js?v=4"></script>
+  <script defer src="src/crown.js?v=4"></script>
+  <script defer src="src/wish.js?v=4"></script>
+  <script defer src="src/stars.js?v=4"></script>
+  <script defer src="src/renderer.js?v=4"></script>
+  <script defer src="src/gift.js?v=4"></script>
 </head>
 <body>
   <main id="card" aria-label="给 MF 的圣诞贺卡" data-mode="cover">
-    <div id="scene" role="img" aria-label="粉金色星尘环绕着 MF。轻触星空，爱心里会浮现小狗的爪印。">
+    <div id="scene" role="img" aria-label="安静的冬夜星空。">
       <canvas id="sky"></canvas>
       <canvas id="tree"></canvas>
       <canvas id="fallback" hidden></canvas>
@@ -34,6 +34,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8q0-1.9 1.7-.9l12 7.1q1.6 1 0 2L8.7 20.1Q7 21 7 19.2Z" fill="currentColor" stroke="none"/></svg>
         <span>正在点亮星空…</span>
       </button>
+      <button id="animate" type="button" hidden>播放完整动画</button>
     </section>
     <section id="keepsake" hidden aria-label="圣诞留影">
       <div class="photo">

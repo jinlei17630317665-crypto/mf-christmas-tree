@@ -4,7 +4,7 @@
 
   // P-01 R-002 R-002.S01
   // A sloping central stroke, high crossbar and a small rose heart under the F.
-  // The two paths are the same mark on the sealed card and at the summit.
+  // Draw the letters only at the summit, after the stardust returns.
   const m = new Path2D('M-51 22 Q-44 22 -44 15 L-43 -16 Q-43 -21 -50 -21 L-50 -23 L-35 -23 L-20 11 L-5 -23 L9 -23 L9 -21 Q3 -21 3 -18 L4 17 Q4 22 10 22 L10 24 L-11 24 L-11 22 Q-3 22 -3 17 L-4 -16 L-21 24 L-23 24 L-40 -15 L-40 15 Q-40 22 -33 22 L-33 24 L-51 24 Z');
   const f = new Path2D('M12 -23 H48 L49 -11 L47 -11 Q45 -20 35 -20 H26 V-1 H32 Q39 -1 39 -8 L41 -8 L41 10 L39 10 Q39 2 32 2 L26 2 V17 Q26 22 34 22 L34 24 H12 V22 Q19 22 19 17 V-16 Q19 -21 12 -21 Z');
   const heart = new Path2D('M0 6 C-1 4 -9 -1 -6 -5 C-4 -8 0 -6 0 -3 C1 -7 5 -8 7 -5 C10 -1 2 5 0 6 Z');
@@ -23,93 +23,15 @@
     ctx.restore();
   }
 
-  // P-01 R-001 R-001.S01
-  // Two fine streams of stars wind around the initials on the unopened card.
-  // The cover has its own geometry, independent of the tree and its light rings.
-  const ribbon=Array.from({length:360},(_,i)=>{
-    const t=i*tau/360, c=Math.cos(t), s=Math.sin(t);
-    const x=s*s*s;
-    const y=(-13*c+5*Math.cos(2*t)+2*Math.cos(3*t)+Math.cos(4*t))/16-.144;
-    return [x*.995+y*.095,y*.995-x*.095,t];
-  });
-  const dust=(()=>{
-    const rng=random(140225);
-    return Array.from({length:3300},(_,j)=>{
-      const k=Math.floor(rng()*ribbon.length);
-      const [x,y,t]=ribbon[k], strand=j%3;
-      const w=.011+.05*strand+.174*rng()**5;
-      const z=(rng()+rng()-1)*w;
-      return {k,x:x+(rng()+rng()-1)*w+z*x, y:y+(rng()+rng()-1)*w+z*y,
-        size:.53+1.42*rng()**2, intensity:(.24+.72*rng())*(1-.17*strand),
-        id:[1,0,1,3,1][j%5],phase:rng()*tau,speed:.8+2.7*rng(),t};
-    });
-  })();
-  function seal(ctx,brush,v) {
-    if (!v.opening) return;
-    const a=v.opening, clock=v.motion;
-    const low=clamp((500-v.h)/210);
-    const r=Math.min(v.w*.321,v.h*(.188-.046*low))*(1+.012*Math.sin(clock*1.64));
-    const cx=v.w*.5, cy=v.h*(.385-.058*low)+Math.sin(clock*.77)*r*.019;
-    const bloom=1+(.52*(1-a));
-    const scale=r*bloom, unit=clamp(r/138)*.56+.65;
-    brush(ctx,'fog',1,cx,cy,r*4.9,.167*a,r*3.55);
-    brush(ctx,'fog',0,cx,cy-r*.08,r*1.59,.122*a,r*1.32);
-    for(const [x,y] of ribbon.filter((_,i)=>i%6===0)) {
-      brush(ctx,'fog',1,cx+x*scale,cy+y*scale,r*.83,.053*a);
-    }
-    for(const p of dust) {
-      const flicker=.6+.4*Math.cos(p.phase+clock*p.speed);
-      const delta=.024*Math.sin(p.t*5+p.phase+clock*.87);
-      const spread=scale*(1+delta);
-      const x=cx+p.x*spread, y=cy+p.y*spread;
-      const d=p.size*unit;
-      ctx.fillStyle=colors[p.id];
-      ctx.globalAlpha=a*p.intensity*(.3+.7*flicker);
-      ctx.fillRect(x-d*.5,y-d*.5,d,d);
-      if (p.k%23===0) brush(ctx,'dust',p.id,x,y,7*d,a*flicker*p.intensity*.52);
-    }
-    for(let strand=0;strand<2;strand++) {
-      const dir=strand===0?1:-1;
-      const head=Math.floor((clock*36+strand*152+48)%360);
-      let px,py;
-      for(let i=0;i<318;i++) {
-        const k=((head-i)*dir+720)%360;
-        const [x,y,t]=ribbon[k];
-        const swell=scale*(1+.043*Math.sin(t*4+clock*.58+strand*3.12));
-        const X=cx+x*swell, Y=cy+y*swell;
-        const shine=(1-i/318)**1.55*a;
-        if(i===0) {
-          brush(ctx,'star',strand,X,Y,r*.54,shine*.97);
-          brush(ctx,'dust',strand,X,Y,r*.19,shine);
-        } else {
-          ctx.beginPath();
-          ctx.moveTo(px,py); ctx.lineTo(X,Y);
-          ctx.lineWidth=.84*unit;
-          ctx.strokeStyle=colors[strand];
-          ctx.globalAlpha=shine*.97;
-          ctx.stroke();
-          if(i%2===0)brush(ctx,'dust',strand,X,Y,12*unit,shine*.47);
-        }
-        px=X; py=Y;
-      }
-    }
-    for(const k of [28,68,112,143,205,238,274,301,324]) {
-      const [x,y]=ribbon[k];
-      const f=.51+.49*Math.sin(k*5+clock*1.64);
-      brush(ctx,'star',k%3===2?0:1,cx+x*scale,cy+y*scale,(.15+.32*f)*r,a*(.38+.62*f));
-    }
-    ctx.save();
-    ctx.globalCompositeOperation='source-over';
-    monogram(ctx,cx,cy-r*.07,r*.0072,a*a);
-    ctx.restore();
-    brush(ctx,'star',0,cx-r*.284,cy-r*.22,r*.32,a*(.57+.35*Math.sin(clock*2.1)));
-  }
-
-  function orbit(ctx, brush, x, y, width, id, opacity, time) {
-    const a = (id ? .345 : -.35) + Math.sin(time*.84+id)*.086;
-    const rx = width * (.915 - .09*id), ry = width * (.356+.026*id);
-    const rng = random(5617+id);
-    const angle = id === 0 ? -time*1.23 : time*1.44 + 2.04;
+  function orbit(ctx, brush, x, y, width, id, opacity, v, draw) {
+    const time=v.motion-8.81;
+    const spin=ease(8.49,9.38,v.clock);
+    const tilt=(id ? .33 : -.48) + Math.sin(time*2.25+id)*.143;
+    const a=mix(-.083,tilt,spin);
+    const rx=width*(.951-.116*id);
+    const ry=width*mix(.021,.237+.186*Math.sin(time*2.72+.41*id)**2,spin);
+    const rng=random(5617+id);
+    const angle=id===0 ? -time*3.27 : time*3.67+2.41;
     const ca = Math.cos(a), sa = Math.sin(a);
     const pos = t => [x + Math.cos(t)*rx*ca - Math.sin(t)*ry*sa, y + Math.sin(t)*ry*ca + Math.cos(t)*rx*sa];
     const head = pos(angle);
@@ -119,7 +41,7 @@
       const u = j / 92, t = angle + (id ? -1 : 1)*tau*u;
       const q = pos(t);
       const dist = Math.max(Math.abs((q[0]-x) / (.56*width)), Math.abs((q[1]-y) / (.27*width)));
-      const fade = ease(.89, 1.26, dist) * opacity * (.99 - .60 * u);
+      const fade = mix(1,ease(.89, 1.26, dist),draw) * opacity * (.99 - .60 * u);
       if (fade > .02) {
         ctx.beginPath();
         ctx.moveTo(p[0],p[1]);
@@ -136,23 +58,94 @@
     brush(ctx,'star',id,head[0],head[1],width*.56,opacity);
   }
 
+  // A second, faster layer leaves the two orbital planes at the downbeat.
+  // Keep the bright airborne flakes separate from the needles that fly home.
+  const snowSeed = random(9312);
+  const ice = Array.from({length:5580}, (_,i)=>{
+    const theta = tau*snowSeed(), z = 2*snowSeed()-1;
+    const velocity = .24+.98*Math.sqrt(snowSeed());
+    const depth = .82+.26*z;
+    const r = Math.sqrt(1-z*z)*velocity*depth;
+    return {
+      x:r*Math.cos(theta), y:r*Math.sin(theta), depth,
+      lag:snowSeed()*.041, life:.61+snowSeed()*.93,
+      brightness:.42+.57*snowSeed(), phase:snowSeed()*tau,
+      color:[0,2,3,1,0,3,2][i%7], size:.56+snowSeed()**3*2.71
+    };
+  });
+  function shower(ctx,brush,v,x,y,width) {
+    const t=v.clock-9.535;
+    if(t<=0 || t>1.56 || v.reduced) return;
+    const h=v.h-v.top-v.bottom;
+    const rad=Math.min(.88*v.w,h*1.04);
+    const reach=Math.min(.68*h,rad*1.41);
+    const unit=Math.max(.75,Math.min(v.w/420,h/550));
+    const pulse=ease(0,.051,t)*(1-ease(.092,.49,t));
+    // As the lens pulls back, the two expanding shock rings tilt apart.
+    const wave=1-Math.exp(-4.68*t);
+    for(const dir of [-1,1]) {
+      const r=width*(.75+wave*4.8);
+      const alpha=(1-ease(.137,.694,t))*ease(.048,.155,t);
+      if(alpha<.005)continue;
+      ctx.strokeStyle=colors[dir>0?0:2];
+      for(const weight of [1,3.5,12]) {
+        ctx.globalAlpha=alpha*.42/weight;
+        ctx.lineWidth=unit*weight;
+        ctx.beginPath();
+        ctx.ellipse(x,y,r,r*(.163+.058*dir),dir*(.25-.22*wave),0,tau);
+        ctx.stroke();
+      }
+    }
+    for(let i=0,n=Math.ceil(ice.length*(.43+.57*v.detail));i<n;i++){
+      const p=ice[i], age=t-p.lag;
+      if(age<=0||age>=p.life)continue;
+      const travel=(1-Math.exp(-27*age))*(1+.68*age)*(1-.43*v.settle);
+      const gravity=h*age*(.17*age+.078)*p.depth;
+      const px=x+rad*p.x*travel + age*24*Math.sin(3.3*age+p.phase);
+      const py=y+reach*p.y*travel+gravity;
+      if(px< -9 || px>v.w+9 || py< -9 || py>v.h+9)continue;
+      const flash=.7+.3*Math.sin(17*age+p.phase);
+      const alpha=(1-ease(.06,p.life,age))*flash*p.brightness*(1.02+.58*pulse);
+      const r=unit*p.size*p.depth*(1+.68*pulse)*(1-.44*v.settle);
+      if(i%73===0)brush(ctx,'star',p.color,px,py,r*6.9,alpha);
+      if(r>2.24*unit||i%9===0)brush(ctx,'blur',p.color,px,py,r*2.16,alpha*.74);
+      else {
+        ctx.fillStyle=colors[p.color];
+        ctx.globalAlpha=clamp(alpha);
+        ctx.fillRect(px-r*.5,py-r*.5,r,r);
+      }
+    }
+    brush(ctx,'fog',2,x,y,v.w*2.9,v.plume*.63,width*.685);
+    brush(ctx,'star',2,x,y,v.w*2.4,pulse,width*.56);
+    brush(ctx,'star',3,x,y,v.w*2.81,pulse,width*.142);
+    brush(ctx,'star',3,x,y,width*4,pulse);
+  }
+
   function crown(ctx, brush, v) {
     if (!v.crown) return;
     const unit = Math.min(v.scale, v.h*.78, v.w*.94);
     const width = Math.max(32,unit*.154) * (1+.26*v.flare) * (1-.045*v.end);
     const x = v.x;
-    const y = Math.max(width*.62+3, v.y - v.scale - .61*width);
+    const y = Math.max(v.top+width*.69+3, v.y - v.scale - .61*width);
     const opacity = v.crown;
-    const draw = ease(9.575,10.24,v.clock);
-    const shine = v.flare * (1 - .91*draw);
+    const draw = ease(10.35,10.94,v.clock);
+    const shine = Math.max(v.flare,.74*(1-draw))*opacity;
     brush(ctx,'fog',0,x,y,width*4.33,(.14+.39*shine)*opacity);
     brush(ctx,'fog',1,x,y,width*2.47,.15*opacity);
+    shower(ctx,brush,v,x,y,width);
     if (shine) {
+      const radius=width*(.055+.104*ease(8.47,9.45,v.clock));
+      ctx.beginPath();
+      ctx.arc(x,y,radius,0,tau);
+      ctx.strokeStyle='#fffffa';
+      ctx.globalAlpha=shine*.91;
+      ctx.lineWidth=width*.021;
+      ctx.stroke();
       brush(ctx,'star',3,x,y,width*1.8,shine);
       brush(ctx,'star',0,x,y,width*5,shine*.72,width*.38);
       brush(ctx,'fog',0,x,y,width*2.37,shine*.66);
     }
-    for (const id of [0,1]) orbit(ctx,brush,x,y,width,id,opacity,v.motion);
+    for (const id of [0,1]) orbit(ctx,brush,x,y,width,id,opacity,v,draw);
     ctx.save();
     ctx.beginPath();
     ctx.rect(x-width*.6,y-width*.4,width*1.2*draw,width*.86);
@@ -165,5 +158,5 @@
     brush(ctx,'star',3,x,y+width*.59,width*.62,opacity*(.75 + .25*twinkle));
     brush(ctx,'dust',0,x,y+width*.64,width*.35,opacity);
   }
-  Object.assign(Winter, { crown, monogram, seal });
+  Object.assign(Winter, { crown, monogram });
 })();

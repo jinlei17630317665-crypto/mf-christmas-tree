@@ -63,28 +63,45 @@
     }
     paw(ctx,brush,x,cy-.055*r,r,alpha*ease(.25,.56,t));
   }
-  function fireworks(ctx,brush,v,age,sign,id) {
+  function fireworks(ctx,brush,v,age,offset,height,size,id,seed) {
     if (age<=0 || age>=1.68) return;
-    const r=Math.min(v.w*.095,v.h*.123), a=ease(0,.32,age)*(1-ease(.55,1.68,age));
-    const x=v.w/2+sign*Math.min(.352*v.w,.445*v.h);
-    const y=v.h*(sign < 0 ? .292 : .342);
-    const rng=random(31259+sign);
+    const r=size*Math.min(v.w*.135,v.h*.187), a=ease(0,.13,age)*(1-ease(.33,1.68,age));
+    const x=v.w/2+offset*Math.min(v.w,v.h*1.43);
+    const y=v.top+(v.h-v.top-v.bottom)*height;
+    const rng=random(31259+seed);
     brush(ctx,'star',id,x,y,r*1.44,1-ease(0,.33,age));
-    for(let i=0;i<270;i++) {
-      const angle=i*2.4;
-      const dist=r*Math.sqrt(1-rng()**2)*(1-(1-clamp(age/1.55))**3);
-      const tail=dist*.073;
+    for(let i=0,n=Math.ceil(270*(.27+.73*v.detail));i<n;i++) {
+      const angle=i*2.4+seed;
+      const dist=r*Math.sqrt(1-rng()**2)*(.64+.53*rng())*(1-(1-clamp(age/1.49))**3);
+      const tail=dist*.14*(1-ease(.12,1.1,age));
       const u=Math.sin(angle), z=Math.cos(angle);
       const px=x+dist*u, py=y+dist*z+age*age*r*.31;
-      const fade=(.31+rng()*.64)*a;
-      brush(ctx,'dust',i%3===0?3:id,px,py,1.85+rng()*2.52,fade);
-      brush(ctx,'dust',id,px-tail*u,py-tail*z,2.3,.44*fade);
+      const fade=(.39+rng()*.6)*a*(.76+.24*Math.sin(i+age*17));
+      if (i%5===0) {
+        ctx.globalAlpha=fade*.78;
+        ctx.strokeStyle=Winter.colors[id];
+        ctx.lineWidth=.77;
+        ctx.beginPath();
+        ctx.moveTo(px-tail*u,py-tail*z); ctx.lineTo(px,py);
+        ctx.stroke();
+      }
+      brush(ctx,'dust',i%3===0?3:id,px,py,(2.76+rng()*4.01)*size,fade);
+      brush(ctx,'dust',id,px-tail*u,py-tail*z,2.3,.44*fade*ease(.5,.94,v.detail));
     }
   }
+  // Off-axis, staggered golden and silver blooms behind the summit.
+  const skyBursts=[
+    [10.66,-.321,.252,.82,0], [11.375,.342,.303,.89,3],
+    [12.41,-.357,.317,1,3], [13.435,.263,.177,.66,0],
+    [14.452,-.249,.164,.68,1], [15.168,.37,.282,.85,3],
+    [16.49,-.333,.315,.95,0], [16.95,.302,.214,.76,3]
+  ];
   function wishes(ctx,brush,v,sparks) {
     if (!v.cover && !v.reduced) {
-      fireworks(ctx,brush,v,v.t-11.881,-1,0);
-      fireworks(ctx,brush,v,v.t-12.417,1,1);
+      for(let i=0;i<skyBursts.length;i++){
+        const [start,x,y,size,id]=skyBursts[i];
+        fireworks(ctx,brush,v,v.t-start,x,y,size,id,i);
+      }
     }
     const unit=Math.max(32,Math.min(66,v.w*.134,v.h*.122));
     for (const s of sparks) {

@@ -117,6 +117,22 @@ button:active svg { transform: scale(.85); }
   gap: clamp(3px, .72vh, 11px);
   white-space: nowrap;
 }
+main[data-mode="cover"] #greeting {
+  bottom: auto;
+  top: 62%;
+  transform: translateY(-50%);
+}
+main[data-mode="cover"] #greeting h1,
+main[data-mode="cover"] #wish { display: none; }
+main[data-mode="cover"] #start { margin: 0; }
+#animate {
+  pointer-events: auto;
+  min-height: 44px;
+  padding: 0 18px;
+  color: var(--ivory);
+  font-size: 15px;
+  letter-spacing: .1em;
+}
 h1 {
   font: 600 clamp(31px, min(11.65vw, 7.55vh), 86px)/1.06 var(--display);
   letter-spacing: .031em;

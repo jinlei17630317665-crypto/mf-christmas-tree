@@ -178,7 +178,10 @@ window.Winter = (() => {
         if (mode < .39) offset = offset * .19 + strand;
         else if (mode < .55) offset = offset * .12 - spread * .54 - strand;
         else if (mode > .94) offset *= 2.45;
-        const r = base + offset + arm;
+        // Ease only the far outliers back into the outer band. This keeps
+        // individual flecks above the caption as perspective steepens.
+        const distance = base + offset + arm;
+        const r = distance<1.59 ? distance : 1.59+.17*(1-Math.exp((1.59-distance)/.17));
         const l = (.15 + v*v * .52) * (.83 + .17 * Math.cos(4 * a - offset * 33));
         const size = .82 + 1.57 * rng() + (rng() < .018 ? 1.55 : 0);
         dot(r * Math.cos(a), -.028 + scatter() * .025, r * Math.sin(a), size,
@@ -187,8 +190,34 @@ window.Winter = (() => {
     }
   }
 
+  // The lower branches stay anchored. A layer of needles and ornaments
+  // separates during the flash and returns on the following notes.
+  const paths=new WeakMap();
+  function flights(points) {
+    if (paths.has(points)) return paths.get(points);
+    const map=new Float32Array(points.length/2);
+    const rng=random(27182);
+    for(let j=0,k=0;j<points.length;j+=8,k+=4) {
+      const h=points[j+1];
+      if(h<.085 || rng()>.32+.35*h){
+        map[k+3]=-1;
+        continue;
+      }
+      // Directions on a sphere, with different launch speeds and a soft rim.
+      const longitude=tau*rng(), z=rng()*2-1;
+      const speed=.15+.85*Math.sqrt(rng()*(.55+.45*rng()));
+      const radius=Math.sqrt(1-z*z)*speed;
+      map[k]=radius*Math.cos(longitude);
+      map[k+1]=radius*Math.sin(longitude);
+      map[k+2]=z*speed;
+      map[k+3]=rng();
+    }
+    paths.set(points,map);
+    return map;
+  }
+
   function createForest() {
     return [cloud(212000, 1225, (...args) => { pine(...args); filaments(...args); }), cloud(23000, 2501, lights), cloud(106000, 1215, rings)];
   }
-  return { tau, clamp, mix, ease, random, radius, garland, pans, createForest };
+  return { tau, clamp, mix, ease, random, radius, garland, pans, flights, createForest };
 })();

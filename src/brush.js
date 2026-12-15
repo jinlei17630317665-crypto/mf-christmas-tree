@@ -53,14 +53,29 @@
   }
 
   function brushes() {
+    // Sprites share a single texture so colour changes in a snow shower
+    // do not require rebinding a different canvas for every flake.
     const pens = {};
-    for (const kind of ['star','dust','fog','blur']) pens[kind] = colors.map(c => sprite(c, kind));
-    const draw = (ctx, kind, id, x, y, w, opacity = 1, h = w) => {
-      if (opacity <= .007 || w <= .1) return;
-      ctx.globalAlpha = clamp(opacity);
-      ctx.drawImage(pens[kind][id], x-w/2, y-h/2, w, h);
+    const atlas = document.createElement('canvas');
+    atlas.width = colors.length * 264;
+    atlas.height = 264 + 3 * 104;
+    const sheet = atlas.getContext('2d');
+    let y = 4;
+    for (const kind of ['star','dust','fog','blur']) {
+      const side = kind==='star' ? 256 : 96;
+      pens[kind] = colors.map((c,i)=>{
+        const x = i * (side+8) + 4;
+        sheet.drawImage(sprite(c,kind),x,y);
+        return [x,y,side];
+      });
+      y+=side+8;
+    }
+    return (ctx,kind,id,x,y,w,opacity=1,h=w)=>{
+      if(opacity<=.007 || w<=.1) return;
+      const pen=pens[kind][id];
+      ctx.globalAlpha=clamp(opacity);
+      ctx.drawImage(atlas,pen[0],pen[1],pen[2],pen[2],x-w/2,y-h/2,w,h);
     };
-    return draw;
   }
 
   // Constellations and out-of-focus clusters are painted once per change of size.

@@ -7,9 +7,12 @@
   const mount=photo.querySelector('.photo'), bow=photo.querySelector('.bow');
   const buffering=el('buffering') || document.createElement('p');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const animate=el('animate');
+  let fullMotion=false;
+  const still=()=>reduced.matches && !fullMotion;
   const duration=18.11, endFrame=20.08;
   let mode='cover', muted=false, audioFailed=false, autoResume=false;
-  let elapsed=0, motion=17, openingPhase=17, last=0, quietSince=0, session=0;
+  let elapsed=0, motion=0, last=0, quietSince=0, session=0;
   let pending=0, noticeTimer=0, albumOpen=true, photoLayout='';
   let sparks=[];
   const renderer=Winter.renderer(card,schedule);
@@ -32,6 +35,8 @@
     card.dataset.mode=mode;
     if (mode!=='playing' || audioFailed) buffering.hidden=true;
     start.hidden=mode!=='cover';
+    animate.hidden=mode!=='cover'||!reduced.matches;
+    if (!start.hidden) start.querySelector('span').textContent=reduced.matches?'静态开启':'开启贺卡';
     controls.hidden=mode==='cover'||ended;
     sound.hidden=ended;
     again.hidden=!ended||albumOpen;
@@ -53,8 +58,8 @@
     greeting.hidden=title<=.001;
     if (!greeting.hidden) {
       greeting.style.opacity=String(title);
-      const lift=reduced.matches ? 0 : (1-title)*13;
-      greeting.style.transform='translateY('+lift+'px)';
+      const lift=still() ? 0 : (1-title)*13;
+      greeting.style.transform=v.cover?'':'translateY('+lift+'px)';
       greeting.style.clipPath=title===1?'none':'inset(0 0 '+(100-title*100)+'% 0)';
     }
     // Move the tree out of the way before the portrait fades in, in both directions.
@@ -134,7 +139,7 @@
   // P-01 R-001 R-001.A01
   // P-01 R-003 R-003.A03
   function open() {
-    const keyboard=document.activeElement===start || document.activeElement===replay || document.activeElement===again;
+    const keyboard=document.activeElement===animate || document.activeElement===start || document.activeElement===replay || document.activeElement===again;
     session++;
     announce('');
     prepareTrack();
@@ -142,7 +147,7 @@
     audioFailed=autoResume=false;
     albumOpen=true;
     elapsed=0;
-    openingPhase=motion;
+    motion=0;
     last=0;
     sparks=[];
     mode='playing';
@@ -152,6 +157,7 @@
     sync();
     if (keyboard) controls.focus({preventScroll:true});
   }
+  animate.addEventListener('click',()=>{ fullMotion=true; open(); });
   for (const button of [start,replay,again]) button.addEventListener('click',open);
 
   // P-01 R-003 R-003.A02
@@ -192,13 +198,13 @@
   });
   album.addEventListener('click',()=>{
     albumOpen=!albumOpen;
-    if (reduced.matches) elapsed=albumOpen?endFrame:duration-.01;
+    if (still()) elapsed=albumOpen?endFrame:duration-.01;
     sync();
   });
 
   // P-01 R-002 R-002.A01
   card.addEventListener('pointerdown',event=>{
-    if (event.target.closest('button')||event.button!==0||mode==='paused') return;
+    if (event.target.closest('button')||event.button!==0||mode==='cover'||mode==='paused') return;
     const box=card.getBoundingClientRect();
     sparks.push({x:(event.clientX-box.left)/box.width,y:(event.clientY-box.top)/box.height,
       born:performance.now(), age:0});
@@ -236,7 +242,7 @@
   },{once:true});
   window.addEventListener('resize',renderer.resize);
   if (window.ResizeObserver) new ResizeObserver(renderer.resize).observe(card);
-  if (reduced.addEventListener) reduced.addEventListener('change',schedule);
+  if (reduced.addEventListener) reduced.addEventListener('change',()=>{fullMotion=false;sync()});
 
   function frame(now) {
     pending=0;
@@ -244,7 +250,7 @@
     const ms=last?Math.max(0,now-last):0;
     const dt=Math.min(.15,ms/1000);
     const running=mode==='playing';
-    if (!running && mode!=='paused' && ms>0 && ms<30 && !reduced.matches) {
+    if (!running && mode!=='paused' && ms>0 && ms<30 && !still()) {
       schedule();
       return;
     }
@@ -264,29 +270,26 @@
           }
           // Receiving metadata is progress. Keep the first beat at t=0 while buffering.
           if (wait>(music.readyState>=1 ? 9000 : 4800)) withoutAudio();
-          if (!elapsed && !reduced.matches) openingPhase+=dt;
         }
       } else elapsed+=ms/1000;
       if (elapsed>=duration && (audioFailed||music.ended)) end();
-      if (!reduced.matches) motion=elapsed+(elapsed<.42 ? openingPhase : 0);
-      if (!reduced.matches && elapsed>3) renderer.budget(ms);
+      if (!still()) motion=elapsed;
+      if (!still() && elapsed>3) renderer.budget(ms);
     } else if (mode!=='paused') {
-      if (!reduced.matches) motion+=dt;
+      if (!still()) motion+=dt;
       if (mode==='ended') {
         const target=albumOpen?endFrame:duration-.01;
-        elapsed=reduced.matches?target:albumOpen?Math.min(target,elapsed+dt):Math.max(target,elapsed-dt*2);
+        elapsed=still()?target:albumOpen?Math.min(target,elapsed+dt):Math.max(target,elapsed-dt*2);
       }
     }
     sparks=sparks.filter(s=>{
       s.age=Math.max(0,(now-s.born)*.001);
       return s.age<1.86;
     });
-    const v=renderer.paint(elapsed,motion,mode,reduced.matches,sparks);
+    const v=renderer.paint(elapsed,motion,mode,still(),sparks);
     if (v) captions(v);
-    if (running || sparks.length || (!reduced.matches && mode!=='paused')) schedule();
+    if (running || sparks.length || (!still() && mode!=='paused')) schedule();
   }
-  const label=start.querySelector('span');
-  if (label) label.textContent='开启贺卡';
   start.disabled=false;
   sync();
 })();
