@@ -123,6 +123,7 @@
   const primary=music.getAttribute('src'), alternate=music.dataset.alternate;
   let spare=null, usingSpare=false, broken=false, needsTap=false;
   let recoverySession=-1;
+  let restarting=false, retriedStart=false, ignorePauseUntil=0;
   const enableAudio=el('enable-audio'), watchMuted=el('watch-muted'), status=el('music-state');
 
   function waiting(visible,actions=false) {
@@ -144,11 +145,12 @@
   function withoutAudio(manual=false) {
     if (mode!=='playing'||audioFailed) return;
     session++;
-    needsTap=false;
+    needsTap=restarting=false;
     audioFailed=true;
     music.pause();
     preparePhoto();
-    if (!manual) announce('音乐暂时无法播放，轻触声音图标重试');
+    if (manual) music.muted=true;
+    else announce('音乐暂时无法播放，轻触声音图标重试');
     sync();
   }
 
@@ -184,7 +186,7 @@
     downloadSpare().then(data=>{
       // A pause, replay or a recovered primary stream wins over a late reply.
       if (token!==session || mode!=='playing' || audioFailed) return;
-      if (!broken && (music.currentTime>at || music.readyState>=3)) return;
+      if (!broken && (elapsed>at || (music.currentTime>at && (!restarting || backAtStart())))) return;
       if (!data) {
         if (broken) withoutAudio();
         return;
@@ -196,6 +198,10 @@
     });
   }
 
+  function backAtStart() {
+    const time=music.currentTime;
+    return !music.seeking && !music.ended && time>0 && time<duration-1;
+  }
   function playTrack() {
     const token=++session;
     broken=needsTap=false;
@@ -215,7 +221,14 @@
   }
   function checkWait(wait) {
     if (wait>660 && (buffering.hidden || (wait>2600 && watchMuted.hidden))) waiting(true,wait>2600);
-    if (wait>(music.readyState===0?2800:5100)) recover(false);
+    // A finished player can still report a full buffer while play() is pending.
+    // Give it one local retry, without downloading anything or dropping a tap.
+    if (restarting && wait>800 && !retriedStart && !broken && music.paused && !music.seeking && music.readyState>=2) {
+      retriedStart=true;
+      playTrack();
+      return;
+    }
+    if (wait>(restarting?1700:music.readyState===0?2800:5100)) recover(false);
     if (wait>20000 && mode==='playing' && !audioFailed) askToPlay();
   }
   function resetAudio() {
@@ -252,32 +265,73 @@
   // P-01 R-001 R-001.A01
   // P-01 R-003 R-003.A03
   function open() {
+    if (mode!=='cover' && mode!=='ended') return;
+    const replaying=mode==='ended';
+    const watchSilently=replaying && audioFailed && muted;
     const keyboard=document.activeElement===animate || document.activeElement===start || document.activeElement===replay || document.activeElement===again;
     session++;
     announce('');
     elapsed=0;
-    if (music.error || audioFailed) resetAudio();
-    audioFailed=autoResume=false;
+    restarting=replaying && !watchSilently;
+    retriedStart=autoResume=needsTap=false;
+    if (!watchSilently && (music.error || audioFailed)) resetAudio();
+    audioFailed=watchSilently;
     albumOpen=true;
+    photo.hidden=greeting.hidden=true;
+    photoLayout='';
     motion=0;
     last=0;
     sparks=[];
     mode='playing';
     el('scene').setAttribute('aria-label','蓝、粉、金三颗流星点亮粉红色的圣诞树，树尖的星光组成 MF。轻触星空，指尖会亮起一颗金色五角星。');
-    if (music.currentTime>0 || music.ended) music.currentTime=0;
-    playTrack();
+    if (!watchSilently) {
+      // Reuse the buffered element. If it cannot seek yet, play() on a
+      // finished track can perform the rewind itself in the same gesture.
+      if (music.currentTime>0 || music.ended) {
+        try { music.currentTime=0; } catch { /* Native replay below. */ }
+      }
+      playTrack();
+    }
     sync();
     if (keyboard) controls.focus({preventScroll:true});
   }
   animate.addEventListener('click',()=>{ fullMotion=true; open(); });
-  for (const button of [start,replay,again]) button.addEventListener('click',open);
+  start.addEventListener('click',open);
+  for (const button of [replay,again]) {
+    // Some touch hosts deliver touchend but omit the subsequent click.
+    // Keep the click path for mouse, keyboard and assistive activation.
+    function replayFromButton(event) {
+      if (mode!=='ended') return;
+      // The small replay and pause icons occupy the same place. Only shield
+      // that position from the second tap, never a keyboard pause.
+      if (button===again && (event.type==='touchend' || event.detail>0)) {
+        ignorePauseUntil=performance.now()+360;
+      }
+      open();
+    }
+    button.addEventListener('click',replayFromButton);
+    let finger=null;
+    button.addEventListener('touchstart',e=>{
+      finger=e.touches.length===1 ? e.touches[0] : null;
+    },{passive:true});
+    button.addEventListener('touchcancel',()=>{finger=null;});
+    button.addEventListener('touchend',e=>{
+      const startTouch=finger, endTouch=e.changedTouches[0];
+      finger=null;
+      if (!startTouch || !endTouch || e.touches.length || mode!=='ended' ||
+          startTouch.identifier!==endTouch.identifier ||
+          Math.hypot(endTouch.clientX-startTouch.clientX,endTouch.clientY-startTouch.clientY)>14) return;
+      if (e.cancelable) e.preventDefault();
+      replayFromButton(e);
+    },{passive:false});
+  }
 
   // P-01 R-003 R-003.A02
   function pause() {
     if (mode!=='playing') return;
     session++;
     mode='paused';
-    if (!audioFailed && music.currentTime>0) elapsed=music.currentTime;
+    if (!audioFailed && !restarting && music.currentTime>0) elapsed=music.currentTime;
     music.pause();
     sparks=[];
     sync();
@@ -289,7 +343,8 @@
     if (!audioFailed) playTrack();
     sync();
   }
-  controls.addEventListener('click',()=>{
+  controls.addEventListener('click',e=>{
+    if (mode==='playing' && e.detail>0 && performance.now()<ignorePauseUntil) return;
     autoResume=false;
     if (mode==='paused') resume(); else pause();
   });
@@ -303,11 +358,14 @@
     announce('');
     sync();
   }
-  music.addEventListener('ended',end);
+  music.addEventListener('ended',()=>{
+    // A queued event from the previous run must not end the new run.
+    if (!restarting && !audioFailed && music.ended) end();
+  });
   music.addEventListener('error',()=>{ if (music.error) recover(true); });
   // Respect operating-system interruptions and Bluetooth transport controls.
   music.addEventListener('pause',()=>{
-    if (mode==='playing' && !audioFailed && !broken && !music.error && music.paused && !music.ended && !document.hidden) pause();
+    if (mode==='playing' && !audioFailed && !restarting && !broken && !music.error && music.paused && !music.ended && !document.hidden) pause();
   });
   album.addEventListener('click',()=>{
     albumOpen=!albumOpen;
@@ -408,11 +466,15 @@
     if (running) {
       if (!audioFailed) {
         // The media clock drives cues even when a device drops a frame.
-        if (music.currentTime>elapsed) {
-          elapsed=music.currentTime;
+        const time=music.currentTime;
+        // Seeking is asynchronous. Do not import the previous end time into
+        // a new, monotonically advancing timeline before the rewind lands.
+        if (restarting && backAtStart()) restarting=false;
+        if (!restarting && time>elapsed) {
+          elapsed=time;
           quietSince=now;
           if (!buffering.hidden) buffering.hidden=true;
-        } else if (!music.ended) {
+        } else if (restarting || !music.ended) {
           checkWait(now-quietSince);
         }
       } else elapsed+=ms/1000;
