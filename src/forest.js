@@ -96,9 +96,9 @@ window.Winter = (() => {
               if (rng() < .024) {
                 dot(x, y, z, 1.7 + 2.2 * v, .92, .83, .59);
               } else if (frosted || t > .89 && v > .45) {
-                dot(x, y, z, 1.03 + 1.3 * v, .68*k, 1.06*k, 1.12*k);
+                dot(x, y, z, 1.03 + 1.3 * v, 1.28*k, .75*k, .94*k);
               } else {
-                dot(x, y, z, 1.01 + 1.25 * v, .048*k, .88*k, (.59 + .31*s)*k);
+                dot(x, y, z, 1.01 + 1.25 * v, 1.26*k, (.135+.16*s)*k, (.48+.23*s)*k);
               }
             }
           }
@@ -138,7 +138,7 @@ window.Winter = (() => {
             const f = (.12+.88*u)*light * (.55+.45*rng());
             const size = .94+rng()*.68;
             dot(r*Math.cos(angle),height,r*Math.sin(angle),size,
-              f*(ice ? .42 : .065), .76*f, .75*f);
+              1.06*f, f*(ice ? .61 : .17), f*(ice ? .87 : .5));
           }
         }
       }
@@ -161,7 +161,7 @@ window.Winter = (() => {
       const y = 1 - Math.pow(rng(), .58);
       const a = rng() * tau, r = radius(y) * (.59 + rng() * .51);
       const v = rng();
-      const c = i%4 === 0 ? [1,.54,.82] : i%4 === 1 ? [.59,.87,1] : [1,.87,.56];
+      const c = i%4 === 0 ? [1,.42,.68] : i%4 === 1 ? [1,.82,.94] : [1,.87,.56];
       dot(r * Math.cos(a), y, r * Math.sin(a), 1.5 + v*v * 3.4, ...c);
     }
   }

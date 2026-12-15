@@ -15,7 +15,7 @@
         const points=forest[layer], isRing=layer===2;
         const cos=Math.cos(turn), sin=Math.sin(turn);
         const count=Math.floor(points.length/8 * quality * (layer === 1 ? .8 : .43))*8;
-        const expansion = isRing && !v.intro ? mix(.03,1,ease(2.11,3.02,v.clock)) : 1;
+        const expansion = isRing ? mix(.03,1,ease(2.11,3.02,v.clock)) : 1;
         const gain=light*255 * Math.pow(points.length/count,.68);
         const step=Math.pow(v.scale/510,.68)*px;
         for (let j=0;j<count;j+=8) {
@@ -32,12 +32,14 @@
           const depth=(points[j+2]*cos-points[j]*sin)*expansion;
           const factor=1/(1-depth*.15);
           const k=v.scale*factor*px;
-          const x=v.x*px+(points[j]*cos+points[j+2]*sin)*expansion*k;
-          const screenY=v.y*px+(depth*v.pitch-y)*k;
+          const width=isRing ? Winter.ringWidth(v.span,v.limit,Math.sqrt(points[j]**2+points[j+2]**2)*expansion) : v.span;
+          const x=v.x*px+(points[j]*cos+points[j+2]*sin)*expansion*factor*px*width;
+          const screenY=v.y*px+(depth*(isRing?v.floorPitch:v.pitch)-y)*k;
           if (x<0 || x>=w || screenY<0 || screenY>=h) continue;
           const side=depth/Math.max(.018,.445*(1-y));
           if (isRing) {
             bright*=.62+.5*ease(-.6,.94,depth);
+            bright*=Winter.ringVisibility(v,x/px,depth);
             const span=v.textReach;
             bright*=1-v.reveal*.93*(1-ease(span,span+.22,Math.abs(x/w-.5)))*ease(v.textTop,v.textTop+.093,screenY/h);
           }
@@ -78,9 +80,12 @@
     const sky=root.querySelector('#sky'), fx=root.querySelector('#shine');
     const canvas=root.querySelector('#tree'), cpu=root.querySelector('#fallback');
     const art=Winter.stars(sky,fx);
-    let gl, draw, w=0,h=0,px=1, useCPU=false, share=1;
+    let gl, draw, w=0,h=0,px=1, useCPU=false, share=1, top=0,bottom=0;
     function resize() {
       w=root.clientWidth; h=root.clientHeight;
+      const safe=getComputedStyle(root.querySelector('#scene'));
+      top=parseFloat(safe.paddingTop)||0;
+      bottom=parseFloat(safe.paddingBottom)||0;
       const requested=Math.max(1.35,window.devicePixelRatio || 1);
       const density=Math.min(requested, 3.2, Math.sqrt(3500000/(w*h)));
       px=useCPU ? Math.min(2,density,Math.sqrt(1750000/(w*h))) : density;
@@ -115,7 +120,8 @@
       resize,
       paint(time, motion, mode, reduced, wishes) {
         if (!w || !h) return;
-        const view=Winter.camera(w,h,time,motion,mode==='cover',reduced);
+        const view=Winter.camera(w,h,time,motion,mode==='cover',reduced,top,bottom);
+        if (mode==='film') view.opening=0;
         draw(view,px,share);
         art.paint(view,wishes);
         return view;

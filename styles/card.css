@@ -42,6 +42,7 @@ main {
 }
 h1, h2, p { margin: 0; }
 #scene, canvas { position: absolute; display: block; inset: 0; }
+#scene { padding: env(safe-area-inset-top, 0px) 0 var(--safe); }
 #shine { pointer-events: none; }
 svg {
   display: block;
@@ -112,7 +113,7 @@ button:active svg { transform: scale(.85); }
   width: 100%;
 }
 #greeting {
-  bottom: max(3.6%, calc(var(--safe) + 10px));
+  bottom: max(11%, calc(var(--safe) + 12px));
   gap: clamp(3px, .72vh, 11px);
   white-space: nowrap;
 }

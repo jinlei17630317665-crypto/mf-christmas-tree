@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const { random, clamp, tau } = Winter;
-  const colors = ['#ffd17b', '#ff8fbf', '#77caff', '#f7f5ff', '#79fff6'];
+  const colors = ['#ffd17b', '#ff8fbf', '#77caff', '#f7f5ff', '#ff478f'];
 
   function gradient(ctx, r, stops) {
     const fade = ctx.createRadialGradient(0, 0, 0, 0, 0, r);

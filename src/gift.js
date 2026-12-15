@@ -4,12 +4,13 @@
   const card=el('card'), music=el('music'), start=el('start'), sound=el('sound');
   const controls=el('playback'), greeting=el('greeting'), photo=el('keepsake');
   const album=el('album'), again=el('again'), replay=el('replay');
+  const mount=photo.querySelector('.photo'), bow=photo.querySelector('.bow');
   const buffering=el('buffering') || document.createElement('p');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const duration=18.11, endFrame=20.08;
   let mode='cover', muted=false, audioFailed=false, autoResume=false;
   let elapsed=0, motion=17, openingPhase=17, last=0, quietSince=0, session=0;
-  let pending=0, noticeTimer=0, albumOpen=true;
+  let pending=0, noticeTimer=0, albumOpen=true, photoLayout='';
   let sparks=[];
   const renderer=Winter.renderer(card,schedule);
 
@@ -56,9 +57,24 @@
       greeting.style.transform='translateY('+lift+'px)';
       greeting.style.clipPath=title===1?'none':'inset(0 0 '+(100-title*100)+'% 0)';
     }
-    const show=Winter.ease(.36,1,v.end);
+    // Move the tree out of the way before the portrait fades in, in both directions.
+    const show=v.reduced ? v.end : Winter.ease(19.45,20.08,v.t);
     photo.hidden=show<=.002;
-    if (!photo.hidden) photo.style.opacity=String(show);
+    if (photo.hidden) {
+      photoLayout='';
+      return;
+    }
+    photo.style.opacity=String(show);
+    const layout=[v.w,v.h,v.y,v.scale].join('/');
+    if (layout===photoLayout) return;
+    photoLayout=layout;
+    mount.style.maxWidth='';
+    if (v.portrait) {
+      const ground=v.project(0,-.04,1.62,0,true)[1];
+      const overlap=ground+10-bow.getBoundingClientRect().top;
+      // Shrink the frame proportionally, never crop the picture.
+      if (overlap>0) mount.style.maxWidth=Math.max(80,mount.offsetWidth-overlap*1.2)+'px';
+    }
   }
 
   // P-01 R-003 R-003.A01
@@ -130,6 +146,7 @@
     last=0;
     sparks=[];
     mode='playing';
+    el('scene').setAttribute('aria-label','蓝、粉、金三颗流星点亮粉红色的圣诞树，树尖的星光组成 MF。轻触星空，爱心里会浮现小狗的爪印。');
     music.currentTime=0;
     playTrack();
     sync();

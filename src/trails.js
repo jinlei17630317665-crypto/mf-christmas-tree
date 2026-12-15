@@ -11,14 +11,14 @@
       const u = ease(.1, 2.25, t);
       const arc = Math.min(v.w * .402, v.h * .728) * (1 - ease(.21, 2.25, t));
       return [v.w * .5 + Math.cos(a) * arc + Math.sin(t*3.1) * arc * .18,
-        v.h * (.29 + .345 * u) - (.55 * Math.sin(a) + .22 * Math.cos(a*1.8)) * Math.min(arc, v.h*.375),
+        mix(v.h*.29, v.landing, u) - (.55 * Math.sin(a) + .22 * Math.cos(a*1.8)) * Math.min(arc, v.h*.375),
         Math.sin(a)];
     }
     const y = ease(3.05, 9.05, t);
     const land = ease(2.25, 3.07, t);
     const angle = offset + (t - 2.25) * 6.25 - y * 1.87;
     const distance = radius(y) + .075 + Math.sin(y*9) * .013;
-    const r = Math.min(distance, .443 * v.w/v.scale) * land * (1 - ease(8.71, 9.61, t));
+    const r = Math.min(distance, .438 * v.w/v.span) * land * (1 - ease(8.71, 9.61, t));
     return v.project(r*Math.cos(angle), 1.065*y + .021*land, r*Math.sin(angle),0);
   }
 
@@ -72,7 +72,7 @@
     if (v.cover || v.reduced || v.t > 9.94) return;
     const t = v.t;
     if (t < 3.5) {
-      const x = v.w/2, y = v.h*.635;
+      const x = v.w/2, y = v.landing;
       const a = (1-ease(2.25,3.3,t)) * ease(.02,.46,t);
       const burst = ease(1.94,2.25,t) * (1-ease(2.32,3.19,t));
       const r = Math.min(v.w*.59,v.h*.56);
@@ -87,7 +87,7 @@
   function ground(ctx, brush, v) {
     if (!v.show) return;
     const amp = v.show * (1 - .52 * v.end);
-    const spread = v.intro ? 1 : ease(2.12,3.02,v.clock);
+    const spread = ease(2.12,3.02,v.clock);
     if (!spread) return;
     const energy = .68 + v.ringBloom * .8;
     for (let i = 2; i >= 0; i--) {
@@ -99,10 +99,10 @@
       for (let j=0; j<=count; j++) {
         const u = j/count, angle = a - u * tau;
         const k = r * (1+.05 * Math.sin(3*angle + v.motion*.18));
-        const [x,y,z] = v.project(k * Math.cos(angle), -.026, k * Math.sin(angle),0);
+        const [x,y,z] = v.project(k * Math.cos(angle), -.026, k * Math.sin(angle),0,true);
         const span = v.textReach;
         const dim = 1 - v.reveal*.93*(1-ease(span,span+.22,Math.abs(x/v.w-.5)))*ease(v.textTop,v.textTop+.093,y/v.h);
-        const amt = (1-u) * (.28+.72*ease(-r,r,z)) * amp * energy * dim;
+        const amt = (1-u) * (.28+.72*ease(-r,r,z)) * amp * energy * dim * Winter.ringVisibility(v,x,z);
         if (j > 0 && amt > .012) {
           ctx.beginPath();
           ctx.moveTo(...last);
