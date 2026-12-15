@@ -1,0 +1,248 @@
+'use strict';
+(() => {
+  const el = id => document.getElementById(id);
+  const card=el('card'), music=el('music'), start=el('start'), sound=el('sound');
+  const controls=el('playback'), greeting=el('greeting'), photo=el('keepsake');
+  const album=el('album'), again=el('again'), replay=el('replay');
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const duration=18.11, endFrame=20.08;
+  let mode='cover', muted=false, audioFailed=false, autoResume=false;
+  let elapsed=0, motion=17, openingPhase=17, last=0, quietSince=0, session=0;
+  let pending=0, noticeTimer=0, albumOpen=true;
+  let sparks=[];
+  const renderer=Winter.renderer(card,schedule);
+
+  function schedule() {
+    if (!pending && !document.hidden) pending=requestAnimationFrame(frame);
+  }
+  function accessible(button,name) {
+    button.title=name;
+    button.setAttribute('aria-label',name);
+  }
+  function announce(text) {
+    clearTimeout(noticeTimer);
+    el('notice').textContent=text;
+    if (text) noticeTimer=setTimeout(()=>announce(''),3400);
+  }
+
+  function sync() {
+    const paused=mode==='paused', ended=mode==='ended';
+    card.dataset.mode=mode;
+    start.hidden=mode!=='cover';
+    controls.hidden=mode==='cover'||ended;
+    sound.hidden=ended;
+    again.hidden=!ended||albumOpen;
+    album.hidden=!ended;
+    accessible(controls,paused?'继续播放':'暂停');
+    accessible(album,albumOpen?'收起合照':'查看合照');
+    accessible(sound,audioFailed?'重试音乐':muted?'开启声音':'静音');
+    sound.setAttribute('aria-pressed',String(muted||audioFailed));
+    el('silent').toggleAttribute('hidden',!muted&&!audioFailed);
+    el('waves').toggleAttribute('hidden',muted||audioFailed);
+    el('play-icon').toggleAttribute('hidden',!paused);
+    el('pause-icon').toggleAttribute('hidden',paused);
+    el('wish').textContent=mode==='cover'?'MF，圣诞快乐':'愿你圣诞快乐，星河长明';
+    schedule();
+  }
+
+  function captions(v) {
+    const title=v.reveal;
+    greeting.hidden=title<=.001;
+    if (!greeting.hidden) {
+      greeting.style.opacity=String(title);
+      const lift=reduced.matches ? 0 : (1-title)*13;
+      greeting.style.transform='translateY('+lift+'px)';
+      greeting.style.clipPath=title===1?'none':'inset(0 0 '+(100-title*100)+'% 0)';
+    }
+    const show=Winter.ease(.36,1,v.end);
+    photo.hidden=show<=.002;
+    if (!photo.hidden) photo.style.opacity=String(show);
+  }
+
+  // P-01 R-003 R-003.A01
+  function withoutAudio() {
+    if (mode!=='playing'||audioFailed) return;
+    session++;
+    audioFailed=true;
+    music.pause();
+    announce('音乐暂时无法播放，轻触声音图标重试');
+    sync();
+  }
+  function prepareTrack() {
+    if (music.hasAttribute('src')) return;
+    music.preload='auto';
+    music.src=music.dataset.track;
+  }
+  function playTrack() {
+    prepareTrack();
+    const token=++session;
+    quietSince=performance.now();
+    music.muted=muted;
+    try {
+      const result=music.play();
+      if (result) result.catch(()=>{
+        if (token===session) withoutAudio();
+      });
+    } catch { withoutAudio(); }
+  }
+  sound.addEventListener('click',()=>{
+    if (audioFailed) {
+      announce('');
+      audioFailed=muted=false;
+      music.load();
+      music.currentTime=elapsed;
+      if (mode==='playing') playTrack();
+    } else {
+      muted=!muted;
+      music.muted=muted;
+    }
+    sync();
+  });
+
+  // P-01 R-001 R-001.A01
+  // P-01 R-003 R-003.A03
+  function open() {
+    const keyboard=document.activeElement===start || document.activeElement===replay || document.activeElement===again;
+    session++;
+    announce('');
+    prepareTrack();
+    if (music.error) music.load();
+    audioFailed=autoResume=false;
+    albumOpen=true;
+    elapsed=0;
+    openingPhase=motion;
+    last=0;
+    sparks=[];
+    mode='playing';
+    music.currentTime=0;
+    playTrack();
+    sync();
+    if (keyboard) controls.focus({preventScroll:true});
+  }
+  for (const button of [start,replay,again]) button.addEventListener('click',open);
+
+  // P-01 R-003 R-003.A02
+  function pause() {
+    if (mode!=='playing') return;
+    session++;
+    mode='paused';
+    if (!audioFailed && music.currentTime>0) elapsed=music.currentTime;
+    music.pause();
+    sparks=[];
+    sync();
+  }
+  function resume() {
+    if (mode!=='paused') return;
+    last=0;
+    mode='playing';
+    if (!audioFailed) playTrack();
+    sync();
+  }
+  controls.addEventListener('click',()=>{
+    autoResume=false;
+    if (mode==='paused') resume(); else pause();
+  });
+  function end() {
+    if (mode!=='playing') return;
+    session++;
+    mode='ended';
+    elapsed=duration;
+    music.pause();
+    announce('');
+    sync();
+  }
+  music.addEventListener('ended',end);
+  music.addEventListener('error',withoutAudio);
+  // Respect operating-system interruptions and Bluetooth transport controls.
+  music.addEventListener('pause',()=>{
+    if (mode==='playing' && !audioFailed && music.paused && !music.ended && !document.hidden) pause();
+  });
+  album.addEventListener('click',()=>{
+    albumOpen=!albumOpen;
+    if (reduced.matches) elapsed=albumOpen?endFrame:duration-.01;
+    sync();
+  });
+
+  // P-01 R-002 R-002.A01
+  card.addEventListener('pointerdown',event=>{
+    if (event.target.closest('button')||event.button!==0||mode==='paused') return;
+    const box=card.getBoundingClientRect();
+    sparks.push({x:(event.clientX-box.left)/box.width,y:(event.clientY-box.top)/box.height,
+      born:performance.now(), age:0});
+    if (sparks.length>5) sparks.shift();
+    schedule();
+  });
+  window.addEventListener('keydown', event=>{
+    if (event.ctrlKey||event.metaKey||event.altKey||event.repeat) return;
+    if (event.key===' '&&!event.target.closest('button')) {
+      event.preventDefault();
+      if (mode==='cover'||mode==='ended') open();
+      else controls.click();
+    }
+    if (event.key.toLowerCase()==='m'&&!sound.hidden) sound.click();
+    if (event.key==='Escape'&&mode==='ended'&&albumOpen) album.click();
+  });
+  function sleep() {
+    if (mode==='playing') { autoResume=true; pause(); }
+    if (pending) cancelAnimationFrame(pending);
+    pending=0;
+    last=0;
+    sparks=[];
+  }
+  function wake() {
+    if (document.hidden) return;
+    if (autoResume) { autoResume=false; resume(); }
+    schedule();
+  }
+  document.addEventListener('visibilitychange',()=>document.hidden?sleep():wake());
+  window.addEventListener('pagehide',sleep);
+  window.addEventListener('pageshow',wake);
+  // The first frame must not wait for a web view to initialise its media player.
+  window.addEventListener('load',()=>{
+    if (mode==='cover') prepareTrack();
+  },{once:true});
+  window.addEventListener('resize',renderer.resize);
+  if (window.ResizeObserver) new ResizeObserver(renderer.resize).observe(card);
+  if (reduced.addEventListener) reduced.addEventListener('change',schedule);
+
+  function frame(now) {
+    pending=0;
+    if (document.hidden) return;
+    const ms=last?Math.max(0,now-last):0;
+    const dt=Math.min(.15,ms/1000);
+    const running=mode==='playing';
+    if (!running && mode!=='paused' && ms>0 && ms<30 && !reduced.matches) {
+      schedule();
+      return;
+    }
+    last=now;
+    if (running) {
+      if (!audioFailed) {
+        // The media clock drives cues even when a device drops a frame.
+        if (music.currentTime>elapsed) {
+          elapsed=music.currentTime;
+          quietSince=now;
+        } else if (now-quietSince>2200 && !music.ended) {
+          withoutAudio();
+        }
+      } else elapsed+=ms/1000;
+      if (elapsed>=duration && (audioFailed||music.ended)) end();
+      if (!reduced.matches) motion=elapsed+(elapsed<.42 ? openingPhase : 0);
+      if (!reduced.matches && elapsed>3) renderer.budget(ms);
+    } else if (mode!=='paused') {
+      if (!reduced.matches) motion+=dt;
+      if (mode==='ended') {
+        const target=albumOpen?endFrame:duration-.01;
+        elapsed=reduced.matches?target:albumOpen?Math.min(target,elapsed+dt):Math.max(target,elapsed-dt*2);
+      }
+    }
+    sparks=sparks.filter(s=>{
+      s.age=Math.max(0,(now-s.born)*.001);
+      return s.age<1.86;
+    });
+    const v=renderer.paint(elapsed,motion,mode,reduced.matches,sparks);
+    if (v) captions(v);
+    if (running || sparks.length || (!reduced.matches && mode!=='paused')) schedule();
+  }
+  sync();
+})();

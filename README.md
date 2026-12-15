@@ -1,2 +1,27 @@
-# mf-christmas-tree
-一棵会飘雪、点亮爱心的圣诞树。MF Merry Christmas.
+# MF · 圣诞快乐
+
+[打开圣诞贺卡](https://jinlei17630317665-crypto.github.io/mf-christmas-tree/)
+
+蓝、粉、金三颗流星绕着松枝向上飞，在树梢点亮 MF。
+
+- 轻触「开启贺卡」播放音乐。点一下星空，在爱心里找找小狗的脚印。
+- 右上角可以静音、暂停和继续。键盘支持空格和 M。
+- 音乐结束后会出现合照。点击右上角的相片图标可以收起或重新展开留影，点击「再看一次」从头播放。
+
+## 本地运行
+
+用静态服务器打开仓库根目录即可。无需安装前端依赖或构建。
+
+```sh
+python -m http.server 4173 --bind 127.0.0.1
+```
+
+打开 `http://127.0.0.1:4173/`。部署时保留目录结构。音乐服务器应支持字节范围请求，以便移动浏览器进行媒体定位。
+
+## 画面与声音
+
+- `src/forest.js` 生成松针、灯串、星环的空间坐标。`src/light.js` 控制镜头、节拍与 WebGL 着色。
+- `src/brush.js`、`src/stars.js`、`src/trails.js`、`src/crown.js` 与 `src/wish.js` 绘制星空、枝梢、流星、字母星冠和触摸效果。
+- `src/renderer.js` 按屏幕密度分配画布，WebGL 不可用时以 Canvas 2D 绘制相同的空间坐标。
+- `src/gift.js` 以 `assets/starlight.m4a` 的播放时间驱动画面，控制暂停、留影和重播。原声音轨长约 18.11 秒。
+- 所有资源均从本站加载。字体使用 [Cormorant Garamond](assets/cormorant-OFL.txt) 和 [Noto Serif SC](assets/song-OFL.txt)，许可文件随字体保留。合照和音乐仅用于这份贺卡。
