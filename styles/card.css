@@ -193,7 +193,20 @@ h2 {
   font-size: 15px;
 }
 #notice:empty { display: none; }
-#buffering { border-radius: 20px; padding: 8px 18px; }
+#buffering {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px 18px;
+  max-width: calc(100% - 24px);
+  border-radius: 24px;
+  text-align: center;
+}
+#buffering button { min-height: 44px; padding-inline: 10px; }
+#buffering.action { padding: 3px 8px; }
+#enable-audio { color: var(--ink); background: var(--paper); }
+#watch-muted { color: var(--ivory); }
 #buffering.opening { top: auto; bottom: max(8%, calc(var(--safe) + 18px)); }
 @media (max-aspect-ratio: 27/25) {
   #keepsake {

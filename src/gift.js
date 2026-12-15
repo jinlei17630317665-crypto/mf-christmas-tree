@@ -5,7 +5,7 @@
   const controls=el('playback'), greeting=el('greeting'), photo=el('keepsake');
   const album=el('album'), again=el('again'), replay=el('replay');
   const mount=photo.querySelector('.photo'), bow=photo.querySelector('.bow');
-  const buffering=el('buffering') || document.createElement('p');
+  const buffering=el('buffering');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const animate=el('animate');
   let fullMotion=false;
@@ -82,58 +82,171 @@
     }
   }
 
-  // P-01 R-003 R-003.A01
-  // Reserve the first part of a slow connection for the music. Some browsers
-  // signal canplaythrough with only a second or two actually buffered.
-  function preparePhoto() {
-    photo.querySelector('img').loading='eager';
-    music.removeEventListener('progress',checkBuffer);
-    music.removeEventListener('timeupdate',checkBuffer);
+  // P-01 R-002 R-002.S01
+  // A small copy travels in the page. Never replace it with a pending request.
+  let photoState='idle';
+  function preparePhoto(retry=false) {
+    if (photoState!=='idle' && !(retry && photoState==='failed')) return;
+    const preview=mount.querySelector('img');
+    if (!preview.dataset.full) return;
+    photoState='loading';
+    const full=preview.cloneNode(false);
+    full.removeAttribute('data-full');
+    full.fetchPriority='low';
+    full.onload=async()=>{
+      try {
+        if (full.decode) await full.decode();
+        if (!full.naturalWidth) throw new Error('Image unavailable');
+        preview.replaceWith(full);
+        photoState='ready';
+        photoLayout='';
+        schedule();
+      } catch { photoState='failed'; }
+    };
+    full.onerror=()=>{photoState='failed';};
+    full.src=preview.dataset.full;
   }
+  window.addEventListener('online',()=>{
+    if (photoState==='failed') preparePhoto(true);
+  });
   function checkBuffer() {
+    if (photoState!=='idle') return;
     const ready=music.buffered;
-    if (music.currentTime>=6 || (ready.length && ready.end(0)>=duration-.1)) preparePhoto();
+    const end=ready.length ? ready.end(ready.length-1) : 0;
+    // Give the first few seconds of audio priority on a constrained link.
+    if (end>=duration-.12 || end-music.currentTime>=7 || music.currentTime>=13) preparePhoto();
   }
   music.addEventListener('progress',checkBuffer);
   music.addEventListener('timeupdate',checkBuffer);
-  function withoutAudio() {
+
+  // P-01 R-003 R-003.A01
+  const primary=music.getAttribute('src'), alternate=music.dataset.alternate;
+  let spare=null, usingSpare=false, broken=false, needsTap=false;
+  let recoverySession=-1;
+  const enableAudio=el('enable-audio'), watchMuted=el('watch-muted'), status=el('music-state');
+
+  function waiting(visible,actions=false) {
+    buffering.hidden=!visible;
+    if (!visible) return;
+    buffering.classList.toggle('opening',elapsed===0);
+    buffering.classList.toggle('action',actions);
+    status.hidden=needsTap;
+    enableAudio.hidden=!needsTap;
+    watchMuted.hidden=!actions;
+  }
+  function askToPlay() {
+    // A browser may require a fresh user gesture. Hold the actual frame.
+    pause();
+    autoResume=false;
+    needsTap=true;
+    waiting(true,true);
+  }
+  function withoutAudio(manual=false) {
     if (mode!=='playing'||audioFailed) return;
     session++;
+    needsTap=false;
     audioFailed=true;
     music.pause();
     preparePhoto();
-    announce('音乐暂时无法播放，轻触声音图标重试');
+    if (!manual) announce('音乐暂时无法播放，轻触声音图标重试');
     sync();
   }
-  function prepareTrack() {
-    if (music.hasAttribute('src')) return;
-    music.preload='auto';
-    music.src=music.dataset.track;
+
+  // Some mobile connections stall on byte ranges. Fetch the other encoding
+  // as one ordinary response and reuse the same player, controls and clock.
+  function downloadSpare() {
+    if (!spare) {
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),14000);
+      spare=fetch(alternate,{signal:controller.signal})
+        .then(async res=>{
+          if (!res.ok) return null;
+          const data=await res.blob();
+          if (!data.size || data.type.startsWith('text/')) return null;
+          return data;
+        })
+        .catch(()=>null)
+        .finally(()=>clearTimeout(timer));
+    }
+    return spare;
   }
+  function recover(failed) {
+    if (mode!=='playing'||audioFailed) return;
+    if (failed) broken=true;
+    if (usingSpare || !alternate) {
+      if (failed) withoutAudio();
+      return;
+    }
+    const token=session;
+    if (!failed && recoverySession===token) return;
+    recoverySession=token;
+    const at=elapsed;
+    downloadSpare().then(data=>{
+      // A pause, replay or a recovered primary stream wins over a late reply.
+      if (token!==session || mode!=='playing' || audioFailed) return;
+      if (!broken && (music.currentTime>at || music.readyState>=3)) return;
+      if (!data) {
+        if (broken) withoutAudio();
+        return;
+      }
+      usingSpare=true;
+      music.src=URL.createObjectURL(data);
+      if (elapsed>0) music.currentTime=elapsed;
+      playTrack();
+    });
+  }
+
   function playTrack() {
-    prepareTrack();
     const token=++session;
+    broken=needsTap=false;
+    waiting(false);
     quietSince=performance.now();
     music.muted=muted;
+    const rejected=error=>{
+      if (token!==session || mode!=='playing') return;
+      if (error.name==='NotAllowedError') askToPlay();
+      else recover(true);
+    };
     try {
+      // This call stays in the user's tap, including resume and replay.
       const result=music.play();
-      if (result) result.catch(()=>{
-        if (token===session) withoutAudio();
-      });
-    } catch { withoutAudio(); }
+      if (result) result.catch(rejected);
+    } catch (e) { rejected(e); }
+  }
+  function checkWait(wait) {
+    if (wait>660 && (buffering.hidden || (wait>2600 && watchMuted.hidden))) waiting(true,wait>2600);
+    if (wait>(music.readyState===0?2800:5100)) recover(false);
+    if (wait>20000 && mode==='playing' && !audioFailed) askToPlay();
+  }
+  function resetAudio() {
+    if (usingSpare) {
+      const url=music.src;
+      music.src=primary;
+      URL.revokeObjectURL(url);
+    }
+    usingSpare=false;
+    spare=null;
+    music.load();
+    if (elapsed>0) music.currentTime=elapsed;
   }
   sound.addEventListener('click',()=>{
     if (audioFailed) {
       announce('');
       audioFailed=muted=false;
-      music.load();
-      music.currentTime=elapsed;
+      resetAudio();
       if (mode==='playing') playTrack();
     } else {
       muted=!muted;
       music.muted=muted;
     }
     sync();
+    if (needsTap) waiting(true,true);
+  });
+  enableAudio.addEventListener('click',()=>{ if (needsTap) resume(); });
+  watchMuted.addEventListener('click',()=>{
+    if (needsTap) { mode='playing'; last=0; }
+    muted=true;
+    withoutAudio(true);
   });
 
   // P-01 R-001 R-001.A01
@@ -142,17 +255,16 @@
     const keyboard=document.activeElement===animate || document.activeElement===start || document.activeElement===replay || document.activeElement===again;
     session++;
     announce('');
-    prepareTrack();
-    if (music.error) music.load();
+    elapsed=0;
+    if (music.error || audioFailed) resetAudio();
     audioFailed=autoResume=false;
     albumOpen=true;
-    elapsed=0;
     motion=0;
     last=0;
     sparks=[];
     mode='playing';
     el('scene').setAttribute('aria-label','蓝、粉、金三颗流星点亮粉红色的圣诞树，树尖的星光组成 MF。轻触星空，指尖会亮起一颗金色五角星。');
-    music.currentTime=0;
+    if (music.currentTime>0 || music.ended) music.currentTime=0;
     playTrack();
     sync();
     if (keyboard) controls.focus({preventScroll:true});
@@ -185,16 +297,17 @@
     if (mode!=='playing') return;
     session++;
     mode='ended';
+    preparePhoto(true);
     elapsed=duration;
     music.pause();
     announce('');
     sync();
   }
   music.addEventListener('ended',end);
-  music.addEventListener('error',withoutAudio);
+  music.addEventListener('error',()=>{ if (music.error) recover(true); });
   // Respect operating-system interruptions and Bluetooth transport controls.
   music.addEventListener('pause',()=>{
-    if (mode==='playing' && !audioFailed && music.paused && !music.ended && !document.hidden) pause();
+    if (mode==='playing' && !audioFailed && !broken && !music.error && music.paused && !music.ended && !document.hidden) pause();
   });
   album.addEventListener('click',()=>{
     albumOpen=!albumOpen;
@@ -276,10 +389,7 @@
   document.addEventListener('visibilitychange',()=>document.hidden?sleep():wake());
   window.addEventListener('pagehide',sleep);
   window.addEventListener('pageshow',wake);
-  // The first frame must not wait for a web view to initialise its media player.
-  window.addEventListener('load',()=>{
-    if (mode==='cover') prepareTrack();
-  },{once:true});
+  checkBuffer();
   window.addEventListener('resize',renderer.resize);
   if (window.ResizeObserver) new ResizeObserver(renderer.resize).observe(card);
   if (reduced.addEventListener) reduced.addEventListener('change',()=>{fullMotion=false;sync()});
@@ -303,13 +413,7 @@
           quietSince=now;
           if (!buffering.hidden) buffering.hidden=true;
         } else if (!music.ended) {
-          const wait=now-quietSince;
-          if (wait>750 && buffering.hidden) {
-            buffering.classList.toggle('opening',elapsed===0);
-            buffering.hidden=false;
-          }
-          // Receiving metadata is progress. Keep the first beat at t=0 while buffering.
-          if (wait>(music.readyState>=1 ? 9000 : 4800)) withoutAudio();
+          checkWait(now-quietSince);
         }
       } else elapsed+=ms/1000;
       if (elapsed>=duration && (audioFailed||music.ended)) end();
