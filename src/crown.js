@@ -3,11 +3,10 @@
   const { clamp, ease, colors, tau, random, mix } = Winter;
 
   // P-01 R-002 R-002.S01
-  // A sloping central stroke, high crossbar and a small rose heart under the F.
+  // A sloping central stroke and high crossbar for the clean MF serif monogram.
   // Draw the letters only at the summit, after the stardust returns.
   const m = new Path2D('M-51 22 Q-44 22 -44 15 L-43 -16 Q-43 -21 -50 -21 L-50 -23 L-35 -23 L-20 11 L-5 -23 L9 -23 L9 -21 Q3 -21 3 -18 L4 17 Q4 22 10 22 L10 24 L-11 24 L-11 22 Q-3 22 -3 17 L-4 -16 L-21 24 L-23 24 L-40 -15 L-40 15 Q-40 22 -33 22 L-33 24 L-51 24 Z');
   const f = new Path2D('M12 -23 H48 L49 -11 L47 -11 Q45 -20 35 -20 H26 V-1 H32 Q39 -1 39 -8 L41 -8 L41 10 L39 10 Q39 2 32 2 L26 2 V17 Q26 22 34 22 L34 24 H12 V22 Q19 22 19 17 V-16 Q19 -21 12 -21 Z');
-  const heart = new Path2D('M0 6 C-1 4 -9 -1 -6 -5 C-4 -8 0 -6 0 -3 C1 -7 5 -8 7 -5 C10 -1 2 5 0 6 Z');
   function monogram(ctx,x,y,unit,alpha = 1) {
     ctx.save();
     ctx.translate(x,y);
@@ -16,10 +15,6 @@
     ctx.fillStyle = '#fff3ce';
     ctx.fill(m);
     ctx.fill(f);
-    ctx.translate(45,18.5);
-    ctx.scale(.75,.75);
-    ctx.fillStyle = '#ffb4cb';
-    ctx.fill(heart);
     ctx.restore();
   }
 
